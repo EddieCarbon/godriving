@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "GoDriving — Zero-Trust Auto-Rezerwator WORD",
+  "version": "0.1.0",
+  "description": "Darmowa wtyczka Zero-Trust do wspólnego skanowania terminów i lokalnej auto-rezerwacji na info-kierowca.pl.",
+  "permissions": [
+    "storage",
+    "alarms",
+    "tabs",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://info-kierowca.pl/*",
+    "http://localhost:8080/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "GoDriving Zero-Trust"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://info-kierowca.pl/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "godriving@local.dev",
+      "strict_min_version": "115.0"
+    }
+  }
+}

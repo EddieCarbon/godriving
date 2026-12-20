@@ -1,0 +1,45 @@
+{{define "content"}}
+<section class="py-8 sm:py-14">
+  <div class="max-w-3xl">
+    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium mb-6">
+      100% darmowe · Zero-Trust · Wspólny skaner 91 ośrodków WORD
+    </div>
+    <h1 class="text-4xl sm:text-5xl font-bold tracking-tight text-white leading-tight">
+      Automatyczna rezerwacja wcześniejszych terminów egzaminu na prawo jazdy.
+    </h1>
+    <p class="mt-5 text-lg text-slate-400 leading-relaxed">
+      Zamiast płacić za boty i oddawać obcym hasło do Profilu Zaufanego, połącz darmową wtyczkę ze wspólnym backendem Go.
+      Twoje ciasteczka i dane logowania <strong class="text-slate-200">nigdy nie opuszczają Twojej przeglądarki</strong>, a rozproszony skaner w kilka sekund znajduje wolne miejsca w całej Polsce.
+    </p>
+    <div class="mt-8 flex flex-wrap gap-3">
+      <a href="/register" class="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold transition">Zacznij za darmo</a>
+      <a href="/login" class="px-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-medium transition">Mam już konto</a>
+    </div>
+  </div>
+
+  <div class="mt-12" hx-get="/partials/stats" hx-trigger="every 10s" hx-swap="innerHTML">
+    {{template "network_stats" .Stats}}
+  </div>
+
+  <div class="mt-14 grid md:grid-cols-3 gap-6">
+    <div class="rounded-2xl bg-slate-900/60 border border-slate-800 p-6">
+      <div class="text-emerald-400 text-xl mb-3">1. Zdeduplikowane skanowanie</div>
+      <p class="text-sm text-slate-400 leading-relaxed">
+        Jedno zapytanie <code>MultipleCentersExams</code> sprawdza 5 WORD-ów naraz. 19 zapytań pokrywa wszystkie 91 ośrodków w Polsce, zasilając tysiące użytkowników z Redis Pub/Sub.
+      </p>
+    </div>
+    <div class="rounded-2xl bg-slate-900/60 border border-slate-800 p-6">
+      <div class="text-emerald-400 text-xl mb-3">2. Kolejka anty-kolizyjna FIFO</div>
+      <p class="text-sm text-slate-400 leading-relaxed">
+        Gdy pojawia się 1 wolne miejsce, a poluje na nie 50 osób, Redis <code>SETNX</code> przydziela je dokładnie jednej osobie z kolejki. Jeśli jej sesja wygasła, slot natychmiast trafia do kolejnej.
+      </p>
+    </div>
+    <div class="rounded-2xl bg-slate-900/60 border border-slate-800 p-6">
+      <div class="text-emerald-400 text-xl mb-3">3. Zero-Trust w przeglądarce</div>
+      <p class="text-sm text-slate-400 leading-relaxed">
+        Logujesz się normalnie przez mObywatel lub Profil Zaufany na <code>info-kierowca.pl</code>. Wtyczka podtrzymuje token JWT, weryfikuje podsumowanie i otwiera okno płatności.
+      </p>
+    </div>
+  </div>
+</section>
+{{end}}

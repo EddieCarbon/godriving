@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <title>GoDriving Zero-Trust</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 340px;
+      background: #020617;
+      color: #f1f5f9;
+      font-family: system-ui, -apple-system, sans-serif;
+      padding: 16px;
+      font-size: 13px;
+    }
+    h1 { font-size: 16px; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+    .ok { background: rgba(16,185,129,.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,.4); }
+    .warn { background: rgba(245,158,11,.18); color: #fcd34d; border: 1px solid rgba(245,158,11,.4); }
+    .card {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12px; }
+    .row:last-child { margin-bottom: 0; }
+    .muted { color: #94a3b8; }
+    label { display: block; font-size: 11px; color: #cbd5e1; margin-bottom: 4px; }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      background: #020617;
+      border: 1px solid #334155;
+      color: #fff;
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+    .check { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; font-size: 12px; cursor: pointer; }
+    .check input { margin-top: 2px; accent-color: #10b981; }
+    button {
+      width: 100%;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .btn-primary { background: #10b981; color: #020617; }
+    .btn-primary:hover { background: #34d399; }
+    .btn-secondary { background: #1e293b; color: #e2e8f0; margin-top: 8px; }
+    .btn-secondary:hover { background: #334155; }
+    .note { font-size: 11px; color: #64748b; margin-top: 8px; line-height: 1.4; }
+    #msg { font-size: 11px; margin-top: 8px; min-height: 14px; color: #6ee7b7; }
+  </style>
+</head>
+<body>
+  <h1>🚗 GoDriving <span id="ws-badge" class="badge warn">Rozłączono</span></h1>
+
+  <div class="card">
+    <div class="row"><span class="muted">Sesja info-kierowca.pl</span><strong id="portal-status">Sprawdzam...</strong></div>
+    <div class="row"><span class="muted">Wykryty profil PKK</span><strong id="pkk-cats">—</strong></div>
+    <div class="row"><span class="muted">Pozostały limit zapytań/h</span><strong id="quota">—</strong></div>
+  </div>
+
+  <div class="card">
+    <label for="server-url">Adres backendu GoDriving</label>
+    <input id="server-url" type="text" placeholder="http://localhost:8080">
+
+    <label for="pairing-token">Token parowania (z panelu GoDriving)</label>
+    <input id="pairing-token" type="password" placeholder="gdext_...">
+
+    <label class="check">
+      <input id="contribute" type="checkbox">
+      <span><strong>Wspólne skanowanie (zalecane)</strong><br><span class="muted">Dokładam max 8 zapytań/h do wspólnego cache’a całej Polski.</span></span>
+    </label>
+
+    <label class="check">
+      <input id="auto-confirm" type="checkbox">
+      <span><strong>Zezwól na auto-potwierdzanie</strong><br><span class="muted">Wtyczka sama kliknie „Potwierdź” po weryfikacji podsumowania.</span></span>
+    </label>
+
+    <button id="save-btn" class="btn-primary">Zapisz i połącz</button>
+    <button id="portal-btn" class="btn-secondary">Otwórz / Zaloguj na info-kierowca.pl</button>
+    <div id="msg"></div>
+  </div>
+
+  <p class="note">Zero-Trust: Twoje ciasteczka, numer PKK i dane Profilu Zaufanego nigdy nie opuszczają tej przeglądarki.</p>
+
+  <script src="popup.js"></script>
+</body>
+</html>

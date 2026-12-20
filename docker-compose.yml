@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: godriving
+      POSTGRES_PASSWORD: godriving
+      POSTGRES_DB: godriving
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U godriving -d godriving"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      ADDR: ":8080"
+      PUBLIC_URL: "http://localhost:8080"
+      DATABASE_URL: "postgres://godriving:godriving@postgres:5432/godriving?sslmode=disable"
+      REDIS_URL: "redis://redis:6379/0"
+      SESSION_SECRET: "${SESSION_SECRET:-change-me-in-production}"
+      SECURE_COOKIES: "false"
+      SCAN_TICK_INTERVAL: "5s"
+      SLOT_STALE_AFTER: "90s"
+      NODE_MIN_INTERVAL: "6m"
+      CLAIM_TTL: "90s"
+
+volumes:
+  pgdata:

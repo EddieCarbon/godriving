@@ -1,0 +1,184 @@
+{{define "network_stats"}}
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+  <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-4">
+    <div class="text-xs text-slate-400">Podłączone wtyczki</div>
+    <div class="text-2xl font-bold text-white mt-1">{{.ConnectedNodes}}</div>
+    <div class="text-xs text-emerald-400 mt-0.5">{{.ActiveScannerNodes}} skanuje wspólnie</div>
+  </div>
+  <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-4">
+    <div class="text-xs text-slate-400">Aktywne reguły</div>
+    <div class="text-2xl font-bold text-white mt-1">{{.ActiveWatchRules}}</div>
+    <div class="text-xs text-slate-500 mt-0.5">kolejka FIFO</div>
+  </div>
+  <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-4">
+    <div class="text-xs text-slate-400">Obserwowane WORD-y</div>
+    <div class="text-2xl font-bold text-white mt-1">{{.UniqueTargetsWatched}}</div>
+    <div class="text-xs text-slate-500 mt-0.5">zdeduplikowane</div>
+  </div>
+  <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-4">
+    <div class="text-xs text-slate-400">Terminy w cache</div>
+    <div class="text-2xl font-bold text-emerald-400 mt-1">{{.CachedSlotsCount}}</div>
+    <div class="text-xs text-slate-500 mt-0.5">live Redis Pub/Sub</div>
+  </div>
+</div>
+{{end}}
+
+{{define "nodes_status"}}
+<div class="space-y-2">
+  {{if .}}
+    {{range .}}
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 text-xs">
+        <div class="flex items-center gap-2">
+          <span class="h-2.5 w-2.5 rounded-full {{if .SessionActive}}bg-emerald-400 animate-pulse{{else}}bg-amber-400{{end}}"></span>
+          <span class="font-mono text-slate-300">{{.NodeID}}</span>
+          {{if .Category}}<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">kat. {{.Category}}</span>{{end}}
+        </div>
+        <div class="flex items-center gap-3 text-slate-400">
+          <span>Sesja portal: {{if .SessionActive}}<strong class="text-emerald-400">AKTYWNA</strong>{{else}}<strong class="text-amber-400">WYMAGANE LOGOWANIE</strong>{{end}}</span>
+          <span>Limit/h: <strong class="text-slate-200">{{.RateLimitRemaining}}</strong></span>
+          <span>Skanowanie: {{if .ContributeScanning}}<span class="text-emerald-400">WŁ</span>{{else}}<span class="text-slate-500">WYŁ</span>{{end}}</span>
+        </div>
+      </div>
+    {{end}}
+  {{else}}
+    <div class="rounded-lg border border-dashed border-slate-700 p-4 text-sm text-slate-400">
+      Brak podłączonej wtyczki przeglądarkowej. Wygeneruj token parowania poniżej i wklej go w popupie wtyczki <code>extension/</code>.
+    </div>
+  {{end}}
+</div>
+{{end}}
+
+{{define "tokens_panel"}}
+<div id="tokens-panel" class="space-y-3">
+  {{if .NewToken}}
+    <div class="rounded-lg bg-emerald-500/10 border border-emerald-500/40 p-3 text-sm">
+      <div class="font-medium text-emerald-300 mb-1">Skopiuj swój token parowania (widoczny tylko raz!):</div>
+      <div class="flex items-center gap-2">
+        <code id="fresh-token" class="flex-1 bg-slate-950 px-2.5 py-1.5 rounded text-xs font-mono text-emerald-200 break-all">{{.NewToken}}</code>
+        <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('fresh-token').innerText)" class="px-2.5 py-1.5 rounded bg-emerald-500 text-slate-950 font-medium text-xs hover:bg-emerald-400">Kopiuj</button>
+      </div>
+    </div>
+  {{end}}
+
+  {{if .Tokens}}
+    <div class="divide-y divide-slate-800/80 border border-slate-800 rounded-lg overflow-hidden">
+      {{range .Tokens}}
+        <div class="flex items-center justify-between px-3 py-2 bg-slate-950/60 text-xs">
+          <div>
+            <div class="font-medium text-slate-200">{{.Name}}</div>
+            <div class="text-slate-500">Ostatnio widziano: {{fmtTimePtr .LastSeenAt}}</div>
+          </div>
+          <button
+            hx-delete="/tokens/{{.ID}}"
+            hx-target="#tokens-panel"
+            hx-swap="outerHTML"
+            class="text-rose-400 hover:text-rose-300 px-2 py-1 rounded hover:bg-rose-500/10">Usuń</button>
+        </div>
+      {{end}}
+    </div>
+  {{else}}
+    <p class="text-xs text-slate-500">Nie masz jeszcze żadnego tokenu parowania.</p>
+  {{end}}
+</div>
+{{end}}
+
+{{define "rules_list"}}
+<div id="rules-list" class="space-y-3">
+  {{if .}}
+    {{range .}}
+      <div class="rounded-xl bg-slate-950/70 border {{if .Active}}border-slate-800{{else}}border-slate-800/40 opacity-60{{end}} p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">Kat. {{.Category}}</span>
+            <span class="text-sm font-medium text-white">{{joinExamTypes .ExamTypes}}</span>
+            <span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 text-xs">{{modeLabel .BookingMode}}</span>
+          </div>
+          <div class="text-xs text-slate-300">{{joinOrgs .OrganizationIDs}}</div>
+          <div class="text-xs text-slate-500">
+            Daty: <span class="text-slate-300">{{.StartDate}}</span> → <span class="text-slate-300">{{.EndDate}}</span>
+            · Godziny: <span class="text-slate-300">{{.EarliestHour}}:00–{{.LatestHour}}:00</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <form hx-post="/rules/{{.ID}}/toggle" hx-target="#rules-list" hx-swap="outerHTML">
+            <input type="hidden" name="active" value="{{if .Active}}false{{else}}true{{end}}">
+            <button type="submit" class="px-3 py-1.5 rounded-lg text-xs border {{if .Active}}border-amber-500/40 text-amber-300 hover:bg-amber-500/10{{else}}border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10{{end}}">
+              {{if .Active}}Wstrzymaj{{else}}Wznów{{end}}
+            </button>
+          </form>
+          <button
+            hx-delete="/rules/{{.ID}}"
+            hx-target="#rules-list"
+            hx-swap="outerHTML"
+            hx-confirm="Usunąć tę regułę obserwacji?"
+            class="px-3 py-1.5 rounded-lg text-xs border border-rose-500/30 text-rose-400 hover:bg-rose-500/10">Usuń</button>
+        </div>
+      </div>
+    {{end}}
+  {{else}}
+    <div class="rounded-xl border border-dashed border-slate-800 p-6 text-center text-sm text-slate-400">
+      Nie masz jeszcze żadnych reguł. Dodaj pierwszą po lewej, aby wejść do kolejki FIFO!
+    </div>
+  {{end}}
+</div>
+{{end}}
+
+{{define "slots_list"}}
+<div class="space-y-2">
+  {{if .}}
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="text-slate-400 border-b border-slate-800">
+          <tr>
+            <th class="py-2 pr-3">Data i godzina</th>
+            <th class="py-2 pr-3">Ośrodek</th>
+            <th class="py-2 pr-3">Typ</th>
+            <th class="py-2 pr-3">Miejsca</th>
+            <th class="py-2">Akcja</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-800/70">
+          {{range .}}
+            <tr class="hover:bg-slate-900/60">
+              <td class="py-2.5 pr-3 font-mono text-emerald-300 font-semibold">{{.DateStr}} {{.TimeStr}}</td>
+              <td class="py-2.5 pr-3 text-slate-200">{{.WordName}}</td>
+              <td class="py-2.5 pr-3 text-slate-400">{{.ExamType.LabelPL}} ({{.Category}})</td>
+              <td class="py-2.5 pr-3"><span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">{{.Places}}</span></td>
+              <td class="py-2.5">
+                <a href="https://info-kierowca.pl/reservation" target="_blank" rel="noopener" class="text-sky-400 hover:text-sky-300 underline">Otwórz portal →</a>
+              </td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  {{else}}
+    <p class="text-xs text-slate-500 py-3">Brak wolnych terminów pasujących do Twoich reguł w aktualnym cache. Skaner crowdsourced odświeża dane na bieżąco.</p>
+  {{end}}
+</div>
+{{end}}
+
+{{define "claims_list"}}
+<div class="space-y-2">
+  {{if .}}
+    {{range .}}
+      <div class="rounded-lg bg-slate-950/70 border border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div>
+          <div class="font-medium text-slate-200">
+            {{.WordName}} · <span class="font-mono text-emerald-300">{{fmtTime .SlotDateTime}}</span> ({{.ExamType.LabelPL}})
+          </div>
+          <div class="text-slate-500 mt-0.5">{{.Detail}} {{if .ReservationID}}· ID: <code>{{.ReservationID}}</code>{{end}}</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded border text-[11px] font-medium {{claimBadge .Status}}">{{.Status}}</span>
+          {{if eq .Status "booked"}}
+            <a href="https://info-kierowca.pl/cases" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400">Opłać teraz →</a>
+          {{end}}
+        </div>
+      </div>
+    {{end}}
+  {{else}}
+    <p class="text-xs text-slate-500 py-2">Brak dotychczasowych prób auto-rezerwacji.</p>
+  {{end}}
+</div>
+{{end}}
