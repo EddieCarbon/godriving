@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"io"
 	"log/slog"
 	"sync"
 	"testing"
@@ -251,8 +250,8 @@ func TestCoordinatorPadsToExactlyFiveCenters(t *testing.T) {
 		{NodeID: "node-1", UserID: 1, Category: "B", ContributeScanning: true, SessionActive: true},
 	}
 
-	coord := NewCoordinator(repo, cache, cat, gw, config.Load(), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	dispatched := coord.Tick(context.Background())
+	coord := NewCoordinator(repo, cache, cat, gw, config.Load(), slog.New(slog.DiscardHandler))
+	dispatched := coord.Tick(t.Context())
 	if dispatched != 1 {
 		t.Fatalf("expected 1 dispatched scan job, got %d", dispatched)
 	}
@@ -295,9 +294,9 @@ func TestFairDispatchPreventsCollisionAndCascadesOnFailure(t *testing.T) {
 	gw.activeUsers[101] = true
 	gw.activeUsers[202] = true
 
-	disp := NewDispatcher(repo, cache, cat, gw, nil, config.Load(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	disp := NewDispatcher(repo, cache, cat, gw, nil, config.Load(), slog.New(slog.DiscardHandler))
 
-	err = disp.HandleScanResult(context.Background(), 999, domain.ScanResultPayload{
+	err = disp.HandleScanResult(t.Context(), 999, domain.ScanResultPayload{
 		JobID:           "job-1",
 		Category:        "B",
 		OrganizationIDs: []int{3},
@@ -328,7 +327,7 @@ func TestFairDispatchPreventsCollisionAndCascadesOnFailure(t *testing.T) {
 	bookCmd := gw.sentToUser[101][0].Payload.(domain.BookSlotPayload)
 
 	// Simulate User 101's extension reporting auth_expired -> must cascade immediately to User 202!
-	err = disp.HandleBookResult(context.Background(), 101, domain.BookResultPayload{
+	err = disp.HandleBookResult(t.Context(), 101, domain.BookResultPayload{
 		ClaimID: bookCmd.ClaimID,
 		SlotKey: bookCmd.SlotKey,
 		Status:  "auth_expired",
@@ -340,5 +339,204 @@ func TestFairDispatchPreventsCollisionAndCascadesOnFailure(t *testing.T) {
 
 	if len(gw.sentToUser[202]) != 1 {
 		t.Fatalf("expected slot to cascade immediately to user 202, got %d messages", len(gw.sentToUser[202]))
+	}
+}
+
+func TestParsePortalDateTimeAndMinStartDate(t *testing.T) {
+	valid := []string{
+		"2026-12-22T09:30:00",
+		"2026-12-22T09:30",
+		"2026-12-22 09:30:00",
+		"2026-12-22T09:30:00+01:00",
+	}
+	for _, raw := range valid {
+		dt, err := ParsePortalDateTime(raw)
+		if err != nil {
+			t.Fatalf("ParsePortalDateTime(%q) unexpected error: %v", raw, err)
+		}
+		if dt.Format("2006-01-02 15:04") != "2026-12-22 09:30" {
+			t.Fatalf("ParsePortalDateTime(%q) = %s", raw, dt)
+		}
+	}
+	if _, err := ParsePortalDateTime("not-a-date"); err == nil {
+		t.Fatalf("expected error for invalid portal datetime")
+	}
+
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, warsawLoc)
+	if got := MinPortalStartDate(now); got != "2026-12-20" {
+		t.Fatalf("MinPortalStartDate = %q, want 2026-12-20", got)
+	}
+}
+
+func TestMatchesRuleEdgeCases(t *testing.T) {
+	dt, _ := ParsePortalDateTime("2026-12-22T12:00:00")
+	baseSlot := domain.Slot{
+		OrganizationID: 3,
+		Category:       "B",
+		ExamType:       domain.ExamTypePractice,
+		DateTime:       dt,
+		DateStr:        "2026-12-22",
+		TimeStr:        "12:00",
+		Places:         1,
+	}
+	baseRule := domain.WatchRule{
+		OrganizationIDs: []int{3, 21},
+		Category:        "B",
+		ExamTypes:       []domain.ExamType{domain.ExamTypePractice},
+		StartDate:       "2026-12-20",
+		EndDate:         "2026-12-25",
+		EarliestHour:    8,
+		LatestHour:      16,
+		Active:          true,
+	}
+
+	if !MatchesRule(baseSlot, baseRule) {
+		t.Fatalf("expected baseSlot to match baseRule")
+	}
+
+	cases := []struct {
+		name string
+		mod  func(*domain.Slot, *domain.WatchRule)
+	}{
+		{"inactive rule", func(_ *domain.Slot, r *domain.WatchRule) { r.Active = false }},
+		{"zero places", func(s *domain.Slot, _ *domain.WatchRule) { s.Places = 0 }},
+		{"wrong category", func(s *domain.Slot, _ *domain.WatchRule) { s.Category = "A" }},
+		{"wrong org", func(s *domain.Slot, _ *domain.WatchRule) { s.OrganizationID = 99 }},
+		{"wrong exam type", func(s *domain.Slot, _ *domain.WatchRule) { s.ExamType = domain.ExamTypeTheoretical }},
+		{"before start date", func(s *domain.Slot, _ *domain.WatchRule) { s.DateStr = "2026-12-19" }},
+		{"after end date", func(s *domain.Slot, _ *domain.WatchRule) { s.DateStr = "2026-12-26" }},
+		{"before earliest hour", func(_ *domain.Slot, r *domain.WatchRule) { r.EarliestHour = 13 }},
+		{"at latest hour boundary (exclusive)", func(_ *domain.Slot, r *domain.WatchRule) { r.LatestHour = 12 }},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := baseSlot
+			r := baseRule
+			tc.mod(&s, &r)
+			if MatchesRule(s, r) {
+				t.Fatalf("expected %s to NOT match", tc.name)
+			}
+		})
+	}
+}
+
+func TestCoordinatorSkipsFreshAndHandlesEmptyTargets(t *testing.T) {
+	cat, _ := catalog.Load()
+	repo := &fakeRepo{}
+	cache := newFakeCache()
+	gw := newFakeGateway()
+	coord := NewCoordinator(repo, cache, cat, gw, config.Load(), slog.New(slog.DiscardHandler))
+
+	// Empty targets -> 0 dispatched.
+	if n := coord.Tick(t.Context()); n != 0 {
+		t.Fatalf("expected 0 dispatched with empty targets, got %d", n)
+	}
+
+	// Freshly scanned target -> skipped.
+	repo.targets = []domain.ScanTarget{{OrganizationID: 3, Category: "B", WatcherCount: 5}}
+	gw.nodes = []domain.NodeSnapshot{{NodeID: "n1", UserID: 1, Category: "B", ContributeScanning: true, SessionActive: true}}
+	_ = cache.MarkScanned(t.Context(), "B", 3, time.Now())
+	if n := coord.Tick(t.Context()); n != 0 {
+		t.Fatalf("expected 0 dispatched for fresh target, got %d", n)
+	}
+
+	// Stale target but no eligible nodes -> 0 dispatched.
+	_ = cache.MarkScanned(t.Context(), "B", 3, time.Now().Add(-10*time.Minute))
+	gw.nodes = nil
+	if n := coord.Tick(t.Context()); n != 0 {
+		t.Fatalf("expected 0 dispatched with no eligible nodes, got %d", n)
+	}
+
+	// PadToFiveCenters deduplicates and clamps >5 inputs.
+	padded := coord.PadToFiveCenters([]int{3, 3, 21, 1, 2, 4, 5})
+	if len(padded) != 5 {
+		t.Fatalf("expected 5 centers, got %d (%v)", len(padded), padded)
+	}
+}
+
+func TestDispatcherSkipsExcludedFirstUserAndHandlesAllResultStatuses(t *testing.T) {
+	cat, _ := catalog.Load()
+	repo := &fakeRepo{
+		rules: []domain.WatchRule{
+			{
+				// First in FIFO, but excludes 12:00 (only accepts 14:00-20:00).
+				ID: 1, UserID: 101, OrganizationIDs: []int{3}, Category: "B",
+				ExamTypes: []domain.ExamType{domain.ExamTypePractice},
+				StartDate: "2026-12-20", EndDate: "2026-12-30",
+				EarliestHour: 14, LatestHour: 20, BookingMode: domain.BookingModeAssist, Active: true,
+			},
+			{
+				// Second in FIFO, accepts 12:00 -> must get the slot immediately!
+				ID: 2, UserID: 202, OrganizationIDs: []int{3}, Category: "B",
+				ExamTypes: []domain.ExamType{domain.ExamTypePractice},
+				StartDate: "2026-12-20", EndDate: "2026-12-30",
+				EarliestHour: 8, LatestHour: 18, BookingMode: domain.BookingModeAssist, Active: true,
+			},
+		},
+	}
+	cache := newFakeCache()
+	gw := newFakeGateway()
+	gw.activeUsers[101] = true
+	gw.activeUsers[202] = true
+
+	disp := NewDispatcher(repo, cache, cat, gw, nil, config.Load(), slog.New(slog.DiscardHandler))
+
+	// Non-200 and invalid category are ignored cleanly.
+	if err := disp.HandleScanResult(t.Context(), 1, domain.ScanResultPayload{HTTPStatus: 429, Category: "B"}); err != nil {
+		t.Fatalf("non-200 error: %v", err)
+	}
+	if err := disp.HandleScanResult(t.Context(), 1, domain.ScanResultPayload{HTTPStatus: 200, Category: "INVALID"}); err != nil {
+		t.Fatalf("invalid category error: %v", err)
+	}
+
+	// Monday 12:00 slot arrives -> user 101 excluded, user 202 receives it immediately.
+	err := disp.HandleScanResult(t.Context(), 99, domain.ScanResultPayload{
+		JobID:           "job-mon",
+		Category:        "B",
+		OrganizationIDs: []int{3},
+		HTTPStatus:      200,
+		Slots: []domain.IncomingSlot{
+			{OrganizationID: 3, ExamType: domain.ExamTypePractice, DateTime: "2026-12-21T12:00:00", Places: 1},
+			// Invalid entries should be ignored without failing the batch.
+			{OrganizationID: 99999, ExamType: domain.ExamTypePractice, DateTime: "2026-12-21T12:00:00", Places: 1},
+			{OrganizationID: 3, ExamType: "Unknown", DateTime: "2026-12-21T12:00:00", Places: 1},
+			{OrganizationID: 3, ExamType: domain.ExamTypePractice, DateTime: "bad-dt", Places: 1},
+		},
+	})
+	if err != nil {
+		t.Fatalf("HandleScanResult: %v", err)
+	}
+	if len(gw.sentToUser[101]) != 0 {
+		t.Fatalf("expected excluded user 101 to get 0 commands, got %d", len(gw.sentToUser[101]))
+	}
+	if len(gw.sentToUser[202]) != 1 {
+		t.Fatalf("expected second user 202 to get slot immediately, got %d", len(gw.sentToUser[202]))
+	}
+
+	claim := gw.sentToUser[202][0].Payload.(domain.BookSlotPayload)
+
+	// Exercise remaining HandleBookResult statuses.
+	for _, st := range []struct {
+		raw  string
+		want domain.ClaimStatus
+	}{
+		{"assist_opened", domain.ClaimStatusDispatched},
+		{"booked", domain.ClaimStatusBooked},
+		{"slot_lost", domain.ClaimStatusCancelled},
+		{"weird_unknown", domain.ClaimStatusFailed},
+	} {
+		if err := disp.HandleBookResult(t.Context(), 202, domain.BookResultPayload{
+			ClaimID:       claim.ClaimID,
+			SlotKey:       claim.SlotKey,
+			Status:        st.raw,
+			ReservationID: "res-123",
+			Detail:        st.raw,
+		}); err != nil {
+			t.Fatalf("HandleBookResult(%s): %v", st.raw, err)
+		}
+		if repo.claims[0].Status != st.want {
+			t.Fatalf("status after %q = %q, want %q", st.raw, repo.claims[0].Status, st.want)
+		}
 	}
 }
