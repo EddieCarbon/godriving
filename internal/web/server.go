@@ -9,7 +9,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -115,7 +115,7 @@ func NewServer(
 		},
 	}
 
-	pages := []string{"landing.html", "login.html", "register.html", "dashboard.html"}
+	pages := []string{"landing.html", "login.html", "register.html", "dashboard.html", "privacy.html"}
 	parsedPages := make(map[string]*template.Template, len(pages))
 	for _, p := range pages {
 		t, err := template.New("layout.html").Funcs(funcMap).ParseFS(
@@ -152,12 +152,17 @@ func NewServer(
 }
 
 func (s *Server) Handler() http.Handler {
-	return s.mux
+	csrf := http.NewCrossOriginProtection()
+	if s.cfg.PublicURL != "" {
+		_ = csrf.AddTrustedOrigin(s.cfg.PublicURL)
+	}
+	return csrf.Handler(s.mux)
 }
 
 func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.HandleFunc("GET /", s.handleHome)
+	s.mux.HandleFunc("GET /privacy", s.handlePrivacy)
 	s.mux.HandleFunc("GET /login", s.handleLoginPage)
 	s.mux.HandleFunc("POST /login", s.handleLoginSubmit)
 	s.mux.HandleFunc("GET /register", s.handleRegisterPage)
@@ -264,6 +269,13 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	s.renderPage(w, "landing.html", map[string]any{
 		"Title": "GoDriving — Darmowy Auto-Rezerwator Terminów WORD",
 		"Stats": s.getNetworkStats(r.Context()),
+	})
+}
+
+func (s *Server) handlePrivacy(w http.ResponseWriter, r *http.Request) {
+	s.renderPage(w, "privacy.html", map[string]any{
+		"Title": "Polityka prywatności — GoDriving",
+		"User":  s.currentUser(r),
 	})
 }
 
@@ -431,8 +443,8 @@ func (s *Server) matchingCachedSlots(ctx context.Context, rules []domain.WatchRu
 			}
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].DateTime.Before(out[j].DateTime)
+	slices.SortFunc(out, func(a, b domain.Slot) int {
+		return a.DateTime.Compare(b.DateTime)
 	})
 	return out
 }

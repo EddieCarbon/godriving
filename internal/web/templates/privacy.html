@@ -1,0 +1,60 @@
+{{define "content"}}
+<article class="max-w-3xl mx-auto space-y-6 text-sm leading-relaxed text-slate-300">
+  <header class="border-b border-slate-800 pb-6">
+    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium mb-3">
+      Polityka prywatności · Zero-Trust
+    </div>
+    <h1 class="text-3xl font-bold text-white">Polityka prywatności GoDriving</h1>
+    <p class="mt-2 text-slate-400">
+      Dotyczy aplikacji webowej GoDriving oraz rozszerzenia przeglądarkowego <strong>GoDriving — Zero-Trust Auto-Rezerwator WORD</strong> (Chrome Web Store / Firefox Add-ons).
+    </p>
+  </header>
+
+  <section class="rounded-2xl bg-emerald-500/5 border border-emerald-500/25 p-5 space-y-2">
+    <h2 class="text-base font-semibold text-emerald-300">Najważniejsza zasada: Zero-Trust</h2>
+    <p>
+      GoDriving <strong>nigdy nie zbiera, nie przesyła na serwer ani nie przechowuje</strong> Twoich haseł do Profilu Zaufanego, kodów SMS, ciasteczek sesyjnych <code>info-kierowca.pl</code> (<code>__Secure-PUDOJT</code>, <code>__Secure-PUDOJTMD</code>), numeru PKK, numeru PESEL, imienia, nazwiska ani daty urodzenia. Wszystkie te dane pozostają wyłącznie lokalnie w Twojej przeglądarce.
+    </p>
+  </section>
+
+  <section class="space-y-2">
+    <h2 class="text-lg font-semibold text-white">1. Jakie dane przetwarza serwer GoDriving?</h2>
+    <ul class="list-disc pl-5 space-y-1.5 text-slate-300">
+      <li><strong>Dane konta:</strong> adres email oraz zahashowane hasło (<code>bcrypt</code>) — wyłącznie do logowania w panelu GoDriving.</li>
+      <li><strong>Reguły obserwacji:</strong> wybrane ośrodki WORD, kategoria prawa jazdy (np. <code>B</code>), typ egzaminu, zakres dat/godzin oraz tryb działania wtyczki.</li>
+      <li><strong>Token parowania wtyczki:</strong> przechowywany w bazie wyłącznie jako jednokierunkowy skrót <code>SHA-256</code>.</li>
+      <li><strong>Opcjonalne kanały powiadomień:</strong> podany przez Ciebie temat <code>ntfy.sh</code> lub <code>Telegram Chat ID</code>.</li>
+      <li><strong>Publiczne terminy egzaminów (cache w Redisie):</strong> wyłącznie anonimowe informacje o dostępnych slotach (<code>organization_id</code>, nazwa WORD, kategoria, typ egzaminu, data, godzina, liczba wolnych miejsc), wygasające automatycznie po 10 minutach.</li>
+      <li><strong>Historia przydzielonych rezerwacji:</strong> status próby rezerwacji (<code>dispatched</code>, <code>booked</code>, <code>failed</code>, <code>cancelled</code>) i ewentualny identyfikator rezerwacji zwrócony przez portal.</li>
+    </ul>
+  </section>
+
+  <section class="space-y-2">
+    <h2 class="text-lg font-semibold text-white">2. Jak działa wtyczka przeglądarkowa?</h2>
+    <ul class="list-disc pl-5 space-y-1.5 text-slate-300">
+      <li>Wtyczka działa wyłącznie na domenie <code>https://info-kierowca.pl/*</code> oraz łączy się przez szyfrowany WebSocket z wybranym przez Ciebie serwerem GoDriving.</li>
+      <li>Lokalnie w pamięci przeglądarki odświeża sesję portalu (<code>/bknd/auth/api/v1/jwt/refresh</code>) i odczytuje wyłącznie numer PKK oraz kategorię, aby móc wykonywać zapytania o wolne terminy w Twojej przeglądarce. Pozostałe pola z profilu (PESEL, imię, nazwisko, data urodzenia) są natychmiast odrzucane.</li>
+      <li>W trybie wspólnego skanowania (<em>opt-in</em>, można wyłączyć w popupie) wtyczka wykonuje maks. 8 zapytań/godzinę i wysyła na serwer <strong>wyłącznie oczyszczoną listę wolnych terminów</strong> — bez jakichkolwiek danych identyfikujących użytkownika.</li>
+      <li>Lokalne ustawienia wtyczki (adres serwera, token parowania, przełączniki i lokalny licznik zapytań) zapisywane są wyłącznie w <code>chrome.storage.local</code> / <code>browser.storage.local</code>.</li>
+    </ul>
+  </section>
+
+  <section class="space-y-2">
+    <h2 class="text-lg font-semibold text-white">3. Udostępnianie danych i analityka</h2>
+    <p>
+      Nie sprzedajemy danych, nie wyświetlamy reklam i nie korzystamy z zewnętrznych trackerów analitycznych. Jedyne wyjścia sieciowe z backendu to opcjonalne powiadomienia push na wskazany przez Ciebie temat <code>ntfy.sh</code> lub Telegram.
+    </p>
+  </section>
+
+  <section class="space-y-2">
+    <h2 class="text-lg font-semibold text-white">4. Kontrola i usuwanie danych</h2>
+    <p>
+      W każdej chwili możesz w panelu GoDriving usunąć swoje tokeny parowania (natychmiast odcinając wtyczkę), wstrzymać lub usunąć reguły obserwacji, a także odinstalować wtyczkę w przeglądarce (co trwale usuwa lokalny <code>storage.local</code>). Kod źródłowy serwera i wtyczki jest w pełni otwarty i możliwy do audytu.
+    </p>
+  </section>
+
+  <div class="pt-4 border-t border-slate-800">
+    <a href="/" class="text-emerald-400 hover:underline text-xs">← Wróć na stronę główną</a>
+  </div>
+</article>
+{{end}}
