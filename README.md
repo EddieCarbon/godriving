@@ -111,6 +111,34 @@ make dev
 
 ---
 
+## Wdrożenie produkcyjne (VPS + Caddy + HTTPS/WSS)
+
+1. Ustaw rekord DNS `A` domeny (np. `godriving.pl`) na IP swojego VPS-a.
+2. Skopiuj szablon zmiennych i uzupełnij domenę oraz sekrety:
+   ```bash
+   cp .env.prod.example .env.prod
+   # wygeneruj sekrety np. przez: openssl rand -hex 32
+   ```
+3. Uruchom stos produkcyjny (`Caddy` z automatycznym Let's Encrypt, zamknięte porty Postgresa/Redisa, `ulimit 65535` pod WebSockety):
+   ```bash
+   make prod-up
+   ```
+   Aplikacja będzie dostępna pod `https://twojadomena.pl`, a polityka prywatności (wymagana przez sklepy wtyczek) pod `https://twojadomena.pl/privacy`.
+
+### Pakowanie wtyczki pod Chrome Web Store i Firefox AMO
+
+Skrypt `scripts/package-extension.sh` automatycznie buduje dwie gotowe paczki `.zip` w katalogu `dist/`, zawężając `host_permissions` wyłącznie do `https://info-kierowca.pl/*` oraz Twojej domeny i ustawiając docelowy adres serwera:
+
+```bash
+make package-ext PUBLIC_URL=https://twojadomena.pl
+```
+
+Wynikowe archiwa:
+- `dist/godriving-extension-chrome-v0.1.0.zip` → do wysłania w **Chrome Web Store** (działa też na Edge, Brave, Opera, Vivaldi).
+- `dist/godriving-extension-firefox-v0.1.0.zip` → do wysłania w **Firefox Add-ons (AMO)**.
+
+---
+
 ## Konfiguracja (zmienne środowiskowe)
 
 Przykładowy plik znajduje się w `.env.example`:
@@ -146,7 +174,7 @@ Przykładowy plik znajduje się w `.env.example`:
 │   ├── hub/                   # Współbieżny Hub WebSocket (wtyczki) i SSE (dashboard)
 │   ├── notify/                # Powiadomienia push (ntfy.sh, Telegram)
 │   ├── store/                 # Repozytorium PostgreSQL (pgxpool) + Redis (cache/SETNX/PubSub)
-│   └── web/                   # Serwer HTTP Go 1.24 + szablony HTML (HTMX + Tailwind)
+│   └── web/                   # Serwer HTTP Go 1.27.5 + szablony HTML (HTMX + Tailwind)
 ├── extension/                 # Wtyczka MV3 Zero-Trust (Chrome / Edge / Firefox)
 ├── docker-compose.yml         # PostgreSQL 16 + Redis 7 + aplikacja Go
 ├── Dockerfile                 # Multi-stage build jednej binarki (~15 MB)

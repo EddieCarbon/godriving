@@ -1,0 +1,97 @@
+# Production Docker Compose for GoDriving
+# Usage:
+#   cp .env.prod.example .env.prod   # fill DOMAIN, POSTGRES_PASSWORD, SESSION_SECRET
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: "${DOMAIN:?Set DOMAIN in .env.prod (e.g. godriving.pl)}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:-godriving}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}"
+      POSTGRES_DB: "${POSTGRES_DB:-godriving}"
+    volumes:
+      - pgdata_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-godriving} -d ${POSTGRES_DB:-godriving}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    environment:
+      ADDR: ":8080"
+      PUBLIC_URL: "https://${DOMAIN:?Set DOMAIN in .env.prod}"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-godriving}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}@postgres:5432/${POSTGRES_DB:-godriving}?sslmode=disable"
+      REDIS_URL: "redis://redis:6379/0"
+      SESSION_SECRET: "${SESSION_SECRET:?Set SESSION_SECRET in .env.prod (openssl rand -hex 32)}"
+      SECURE_COOKIES: "true"
+      SCAN_TICK_INTERVAL: "${SCAN_TICK_INTERVAL:-5s}"
+      SLOT_STALE_AFTER: "${SLOT_STALE_AFTER:-90s}"
+      NODE_MIN_INTERVAL: "${NODE_MIN_INTERVAL:-6m}"
+      CLAIM_TTL: "${CLAIM_TTL:-90s}"
+      NTFY_BASE_URL: "${NTFY_BASE_URL:-https://ntfy.sh}"
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  pgdata_prod:
+  caddy_data:
+  caddy_config:

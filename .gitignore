@@ -1,4 +1,6 @@
 bin/
+dist/
 .env
+.env.prod
 *.log
 .DS_Store
