@@ -3,11 +3,10 @@ package hub
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"sort"
+	"slices"
 	"sync"
 	"time"
 
@@ -233,8 +232,8 @@ func (h *Hub) EligibleScannerNodes(category string, now time.Time, minInterval t
 	}
 
 	// Fair round-robin across crowd scanners: pick the node that waited longest.
-	sort.Slice(eligible, func(i, j int) bool {
-		return eligible[i].LastScanAt.Before(eligible[j].LastScanAt)
+	slices.SortFunc(eligible, func(a, b domain.NodeSnapshot) int {
+		return a.LastScanAt.Compare(b.LastScanAt)
 	})
 	return eligible
 }
@@ -360,7 +359,5 @@ func (h *Hub) BroadcastSSE(event string, data any) {
 }
 
 func newNodeID() string {
-	b := make([]byte, 8)
-	_, _ = rand.Read(b)
-	return "node_" + hex.EncodeToString(b)
+	return "node_" + rand.Text()
 }

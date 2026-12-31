@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -52,17 +53,21 @@ func main() {
 	coordinator := engine.NewCoordinator(pg, rdb, cat, wsHub, cfg, logger)
 	dispatcher := engine.NewDispatcher(pg, rdb, cat, wsHub, notifier, cfg, logger)
 
+	var wg sync.WaitGroup
+
 	// Start deduplicated crowdsourced scan scheduler.
-	go coordinator.Run(ctx)
+	wg.Go(func() {
+		coordinator.Run(ctx)
+	})
 
 	// Subscribe to Redis Pub/Sub so multi-replica deployments broadcast SSE updates cleanly.
-	go func() {
+	wg.Go(func() {
 		if err := rdb.SubscribeSlotBatches(ctx, func(_ []byte) {
 			wsHub.BroadcastSSE("slots_updated", map[string]any{"source": "pubsub"})
 		}); err != nil && !errors.Is(err, context.Canceled) {
 			logger.Warn("redis pubsub stopped", "err", err)
 		}
-	}()
+	})
 
 	srv, err := web.NewServer(cfg, pg, rdb, cat, wsHub, dispatcher, logger)
 	if err != nil {
@@ -76,17 +81,18 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	go func() {
+	wg.Go(func() {
 		logger.Info("GoDriving server listening", "addr", cfg.Addr, "public_url", cfg.PublicURL)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Error("http server error", "err", err)
 			stop()
 		}
-	}()
+	})
 
 	<-ctx.Done()
 	logger.Info("shutting down gracefully...")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(shutdownCtx)
+	wg.Wait()
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/jakubtomiczek/godriving/internal/catalog"
@@ -106,8 +106,8 @@ func (d *Dispatcher) HandleScanResult(ctx context.Context, reporterUserID int64,
 
 	// Persist fresh snapshots per (category, orgID) into Redis.
 	for orgID, slots := range byOrg {
-		sort.Slice(slots, func(i, j int) bool {
-			return slots[i].DateTime.Before(slots[j].DateTime)
+		slices.SortFunc(slots, func(a, b domain.Slot) int {
+			return a.DateTime.Compare(b.DateTime)
 		})
 		if err := d.cache.SaveSlots(ctx, res.Category, orgID, slots, 10*time.Minute); err != nil {
 			d.logger.Warn("save slots failed", "org_id", orgID, "err", err)
@@ -120,8 +120,8 @@ func (d *Dispatcher) HandleScanResult(ctx context.Context, reporterUserID int64,
 	}
 
 	// Sort earliest slots first so users get the best slot before later ones.
-	sort.Slice(parsedAll, func(i, j int) bool {
-		return parsedAll[i].DateTime.Before(parsedAll[j].DateTime)
+	slices.SortFunc(parsedAll, func(a, b domain.Slot) int {
+		return a.DateTime.Compare(b.DateTime)
 	})
 
 	// Broadcast to Redis Pub/Sub for multi-replica SSE fan-out.
@@ -233,11 +233,13 @@ func (d *Dispatcher) matchAndDispatch(ctx context.Context, category string, slot
 					slotCopy := slot
 					wasClaimed := claimedForThisUser
 					go func() {
-						u, err := d.repo.GetUserByID(context.Background(), userID)
+						nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+						defer cancel()
+						u, err := d.repo.GetUserByID(nctx, userID)
 						if err != nil {
 							return
 						}
-						d.notifier.NotifySlotMatch(context.Background(), u, slotCopy, wasClaimed)
+						d.notifier.NotifySlotMatch(nctx, u, slotCopy, wasClaimed)
 					}()
 				}
 			}
@@ -281,17 +283,19 @@ func (d *Dispatcher) HandleBookResult(ctx context.Context, userID int64, res dom
 
 	if status == domain.ClaimStatusBooked && d.notifier != nil {
 		go func() {
-			u, err := d.repo.GetUserByID(context.Background(), userID)
+			nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+			defer cancel()
+			u, err := d.repo.GetUserByID(nctx, userID)
 			if err != nil {
 				return
 			}
-			claims, err := d.repo.ListUserBookingClaims(context.Background(), userID, 5)
+			claims, err := d.repo.ListUserBookingClaims(nctx, userID, 5)
 			if err != nil {
 				return
 			}
 			for i := range claims {
 				if claims[i].ID == res.ClaimID {
-					d.notifier.NotifyBookingResult(context.Background(), u, &claims[i])
+					d.notifier.NotifyBookingResult(nctx, u, &claims[i])
 					break
 				}
 			}

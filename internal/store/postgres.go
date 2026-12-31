@@ -70,8 +70,7 @@ func (s *PostgresStore) CreateUser(ctx context.Context, email, passwordHash stri
 		RETURNING id, email, password_hash, ntfy_topic, telegram_chat_id, created_at
 	`, email, passwordHash).Scan(&u.ID, &u.Email, &u.PasswordHash, &u.NtfyTopic, &u.TelegramChatID, &u.CreatedAt)
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
 			return nil, ErrAlreadyExists
 		}
 		return nil, err

@@ -1,10 +1,11 @@
 package catalog
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -43,8 +44,8 @@ func Load() (*Catalog, error) {
 		return nil, fmt.Errorf("parse categories.json: %w", err)
 	}
 
-	sort.Slice(centers, func(i, j int) bool {
-		return strings.ToLower(centers[i].Name) < strings.ToLower(centers[j].Name)
+	slices.SortFunc(centers, func(a, b WordCenter) int {
+		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 
 	byID := make(map[int]WordCenter, len(centers))

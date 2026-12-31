@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"log/slog"
 	randv2 "math/rand/v2"
 	"slices"
@@ -123,12 +122,11 @@ func (c *Coordinator) Tick(ctx context.Context) int {
 		}
 
 		nodeIdx := 0
-		for i := 0; i < len(lockedOrgs) && nodeIdx < len(nodes); i += multiCenterBatchSize {
-			end := i + multiCenterBatchSize
-			if end > len(lockedOrgs) {
-				end = len(lockedOrgs)
+		for chunk := range slices.Chunk(lockedOrgs, multiCenterBatchSize) {
+			if nodeIdx >= len(nodes) {
+				break
 			}
-			batch := c.PadToFiveCenters(lockedOrgs[i:end])
+			batch := c.PadToFiveCenters(chunk)
 			node := nodes[nodeIdx]
 			nodeIdx++
 
@@ -185,7 +183,5 @@ func (c *Coordinator) PadToFiveCenters(wanted []int) []int {
 }
 
 func newJobID() string {
-	b := make([]byte, 8)
-	_, _ = rand.Read(b)
-	return "job_" + hex.EncodeToString(b)
+	return "job_" + rand.Text()
 }

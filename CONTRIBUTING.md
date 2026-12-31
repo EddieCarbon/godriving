@@ -25,7 +25,7 @@ Każdy Pull Request musi zachowywać poniższe niezmienniki **Zero-Trust** i **G
 
 ## 2. Wymagania i konfiguracja środowiska lokalnego
 
-- **Go 1.24+** (`go version`)
+- **Go 1.27.5+** (`go version`)
 - **Docker + Docker Compose** (do uruchomienia lokalnego PostgreSQL 16 i Redisa 7)
 - **Node.js 18+** *(opcjonalnie — do szybkiej walidacji składni JS w `extension/`)*
 - **Chrome / Brave / Edge lub Firefox** (do testowania wtyczki MV3)

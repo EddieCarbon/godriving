@@ -2,6 +2,7 @@ package notify
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -23,10 +24,7 @@ type Notifier struct {
 }
 
 func New(logger *slog.Logger) *Notifier {
-	base := os.Getenv("NTFY_BASE_URL")
-	if base == "" {
-		base = "https://ntfy.sh"
-	}
+	base := cmp.Or(os.Getenv("NTFY_BASE_URL"), "https://ntfy.sh")
 	return &Notifier{
 		httpClient:       &http.Client{Timeout: 10 * time.Second},
 		telegramBotToken: strings.TrimSpace(os.Getenv("TELEGRAM_BOT_TOKEN")),
